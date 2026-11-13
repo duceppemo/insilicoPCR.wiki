@@ -15,13 +15,24 @@ Releases are fully automated: pushing a `v*` tag builds the Linux and Windows po
 5. Stage the application, libraries, JDK, BBMap, and BLAST+.
 6. Create portable ZIP files.
 7. Create SHA256 checksum files.
-8. Publish release artifacts for version tags.
+8. Smoke test: run the ZIP that was just built, on Linux and on Windows.
+9. Publish release artifacts for version tags.
+
+## Smoke test
+
+`scripts/ci/smoke-test.sh <portable ZIP>` extracts the ZIP and runs its command line with the bundled Java, BLAST+ and BBTools on the [five-isolate example](https://github.com/duceppemo/insilicoPCR/tree/master/docs/examples/five-isolates), two of the five genomes gzipped. It then runs FASTQ mode (BBDuk, BBMerge, Tadpole) on simulated reads of one of the genomes. It fails the build when `report.tsv` differs from the one kept with the example, when the reads do not give the two expected products at their sizes, or when a folder with faulty files (an assembly of header lines only, an empty library, a gzipped FASTQ file cut short) does not end with those files named in warnings, their samples left out and the good sample reported.
+
+The same script checks a downloaded release:
+
+```bash
+scripts/ci/smoke-test.sh insilicoPCR-<version>-linux-x64.zip
+```
 
 ## Linux packaging
 
 ```bash
 export JAVA_HOME=/path/to/jdk-26
-scripts/release/package-linux-portable.sh 0.12.1
+scripts/release/package-linux-portable.sh 0.13.0
 ```
 
 Expected artifacts:

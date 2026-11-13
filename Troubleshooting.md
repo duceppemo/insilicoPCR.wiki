@@ -70,11 +70,13 @@ Releases before 0.9.0 ran the second baiting pass with the `-m` mismatch budget 
 
 ## An assay is negative in FASTQ mode but positive on an assembly
 
-A FASTQ-mode negative is weaker evidence than an assembly-mode one: the mini-assembly can miss the target region or break inside the amplicon. Since 0.10.0 such assays are, where the reads support them, called from the reads themselves (`FASTQ read-level call` in `report.tsv`). Every missed assay whose oligos are in the reads is listed in `consolidated_report/report_fastq_diagnostics.tsv`, with the reason. See [FASTQ mode and false negatives](Reports#fastq-mode-and-false-negatives).
+A FASTQ-mode negative is weaker evidence than an assembly-mode one: the mini-assembly can miss the target region or break inside the amplicon. Since 0.10.0 such assays are, where the reads support them, called from the reads themselves (`FASTQ read-level call` in `report.tsv`), and since 0.13.0 products longer than a read are looked for by extending the reads (`FASTQ read-extension call`). Every missed assay whose oligos are in the reads is listed in `consolidated_report/report_fastq_diagnostics.tsv`, with the reason. See [FASTQ mode and false negatives](Reports#fastq-mode-and-false-negatives).
 
-Two cases remain negative by design:
+These cases remain negative by design:
 
-- **The amplicon is longer than a read or merged pair** (about 580 bp for 2 x 300 bp reads). Reads cannot hold it, and the mini-assembly often breaks inside high-copy regions such as rDNA. The diagnostics say `NOT_IN_READS` with the longest amplicon the reads could have held; when the primer file declares the assay's size, the HTML report marks the sample "not checkable from reads" instead of negative. Run the assay on an assembly of the reads.
+- **The amplicon is longer than a read or merged pair** (about 580 bp for 2 x 300 bp reads) **and the reads could not be joined.** No read can hold such a product, so the reads carrying its primers are extended through the baited reads; see [Read extension](Reports#read-extension-products-longer-than-a-read). When too few reads carry the primers, the extension stops before joining them and the diagnostics say `NOT_CLOSED_BY_EXTENSION`, with the number of reads extended. Run the assay on an assembly of the reads.
+- **Reads extended from both primers hold the product, but the read pairs do not confirm it.** The diagnostics say `EXTENSION_NOT_SUPPORTED_BY_PAIRS` (some stretch of the product lies inside no read pair, or the pairs are too few: about 20x and less) or `EXTENSION_THROUGH_UNRESOLVED_REPEAT` (the product passes through a repeat longer than the read pairs, where a real product and a wrong turn of the extension look the same). The product is withheld on purpose; the HTML report marks the sample "not confirmed by read pairs". Confirm on an assembly, of long reads for the repeat case.
+- **The run used `--read-extension off`.** The diagnostics then say `NOT_IN_READS` with the longest amplicon the reads could have held, and when the primer file declares the assay's size, the HTML report marks the sample "not checkable from reads" instead of negative.
 - **`WEAK_READ_SUPPORT`**: complete amplicons are in the reads, but in under `--read-min-fraction` (default 30%) of the reads covering the locus. This is the signature of contamination, and also of a locus of which only some copies match the primers and probe. Read the counts in `ReadDetail`, and lower `--read-min-fraction` if the sample is known to be mixed.
 
 ## FASTQ run seems to hang after BLAST
@@ -104,6 +106,16 @@ Since 0.12.0 the command line reports a mistake in the primer file (an ID withou
 Since 0.12.1 a failing external tool (BLAST+, BBTools) is reported the same way: the tool's own message, then `Error:` with the stage that failed and `Cause:` with the full command line and its exit code. Copy the command line to run the tool by hand.
 
 In the application, releases before 0.12.1 did not notice a failed `blastn` search: the run finished and the sample was shown without any product. Since 0.12.1 the run stops with `Run failed` and names the file that could not be searched.
+
+Up to 0.12.1 the application printed a Java stack trace in its output area when a run failed. Later releases print `Run failed` and an `Error:` line there for a failure you can act on (a tool that failed, a file that cannot be read or written), and keep the stack trace for anything else; the terminal the application was started from always gets the stack trace.
+
+## A sample is missing from the report
+
+Since 0.13.0, look for `Warning:` lines at the start of the run and for the section **Input not analysed** at the top of the HTML report (also in `QAlog.txt`). A sample whose file is empty, damaged, cut short, malformed or not what its extension says is left out, with the file and the fault named, and the other samples are run. See [Input check](Running-Analyses#input-check).
+
+Typical causes: a library that gave no read (an empty `.fastq.gz` of about 20 bytes), a download or copy that was interrupted (`the gzip stream ends early`, or `it ends inside read ...`), and two files of a pair that do not belong together or of which one is incomplete (`different numbers of reads`). Replace the files and run the sample again.
+
+Releases before 0.13.0 did not say anything: an empty file was skipped silently, so the sample was simply absent from the report, and a damaged one stopped the whole run in the first baiting step (`truncated or corrupt input`).
 
 ## Run fails with `BLAST query error` on a gzipped assembly
 
