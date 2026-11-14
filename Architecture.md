@@ -12,28 +12,44 @@ One dispatcher starts the desktop GUI when it is given no arguments and the comm
 |---|---|
 | Dispatcher | `ca.canada.inspection.dispatchpcr.Dispatcher` |
 | GUI | `ca.canada.inspection.insilicopcr.MainRun` |
-| CLI | `ca.canada.inspection.commandpcr.CommandMain` |
+| CLI | `ca.canada.inspection.dispatchpcr.CliConfig` (options to a `PipelineConfig`) |
 | Pipeline | `ca.canada.inspection.pipeline.InSilicoPcrPipeline` |
 | Analysis core | `ca.canada.inspection.pcr` |
 
-The dispatcher starts the GUI when no command-line arguments are provided. When CLI arguments are present, it runs the command-line pipeline.
+The dispatcher starts the GUI when no command-line arguments are provided. When CLI arguments are present, `CliConfig` reads them into a `PipelineConfig` and runs the pipeline with it. The defaults of a run and the checks of its settings are in one place, `PipelineConfig.builder`, which the command line, the application and the tests all start from.
 
-The GUI runs the same pipeline: `PcrPipelineTask` runs `InSilicoPcrPipeline` on a background thread and gives it a `RunMonitor` that sends messages, program output and progress to the window, and stops the run when the window closes. The command line gives it `RunMonitor.CONSOLE`. Every external program (BLAST+, BBTools) is started by one class, `pipeline.ExternalProgram`.
+## Packages
+
+Each package depends only on those below it in this table, so there are no cycles:
+
+| Package | Holds | Uses |
+|---|---|---|
+| `dispatchpcr` | The entry point and the command-line options | everything below |
+| `insilicopcr` (and `insilicopcr.ui`) | The application window and its dialogs | `pipeline`, `gel`, `report`, `pcr`, `util` |
+| `pipeline` | The run: its steps, the external programs, the runtime layout (`AppPaths`); no JavaFX (`PackageRulesTest`) | `gel`, `report`, `pcr`, `model`, `util` |
+| `gel` | The synthetic gel: its geometry, the viewers, the image files | `report` (to read `report.tsv`), `pcr` |
+| `report` | The files a run writes and reads back: `report.tsv` (its columns in `ReportColumn`, written by `ConsolidatedReport`, read by `ReportTsv`), the HTML report, the FASTQ diagnostics | `pcr`, `model`, `util` |
+| `pcr` | The analysis core: primer IDs, hit filtering, amplicon calling, read-level calls; no report file | `model`, `util` |
+| `util` | Input checks, sequence file helpers, the version (`Version`, filled in from `pom.xml` at build time) | `model` |
+| `model` | `Sample` and `BlastResult` | nothing |
+
+The GUI runs the same pipeline: `insilicopcr.PcrPipelineTask` runs `InSilicoPcrPipeline` on a background thread and gives it a `RunMonitor` that sends messages, program output and progress to the window; cancelling the task (the window closing) kills the external programs, and the task appends what the run showed to `log.txt` however it ends. The command line gives it `RunMonitor.CONSOLE`. A finished run returns a `RunResult` (its report, HTML report and samples), which the window's buttons use; `QAlog.txt` names the same report and samples, which `PreviousRun` reads back to reopen the run. Every external program (BLAST+, BBTools) is started by one class, `pipeline.ExternalProgram`.
 
 ## Pipeline stages (`ca.canada.inspection.pipeline`)
 
-`InSilicoPcrPipeline.run` goes through the steps of `RunMonitor.Step` in order, reporting each one to the monitor:
+`InSilicoPcrPipeline.run` goes through the steps of `RunMonitor.Step` in order, reporting each one to the monitor. Every step is called from there, so the method reads as the run; each step is a class with a static entry point:
 
 | Step | Classes | What happens |
 |---|---|---|
-| Dependencies, input check | `RuntimeDependencies`, `SampleRepository` (`util.InputCheck`) | Find the bundled tools; find the samples and check their files |
-| Primers | `PrimerService` | Read the primer FASTA, expand degenerate bases, write `primer_tmp.fasta` |
+| Dependencies | `RuntimeDependencies` | Find the bundled tools |
+| Primers | `PrimerService` | Read the primer FASTA (every assay needs `-F` and `-R`), expand degenerate bases, write `primer_tmp.fasta`; first, so that a mistake there is found before the input is read |
+| Input check | `util.InputCheck` | Find the samples and check their files |
 | Reads | `FastqProcessor`, `BbtoolsCommands`, `ChildJavaMemory` | FASTQ samples: two rounds of BBDuk baiting, Tadpole mini-assembly, BBMerge of baited pairs |
-| BLAST database, BLAST | `BlastDatabaseBuilder`, `BlastRunner` | `makeblastdb` on the primers; `blastn` of every sample, one thread each, several samples at a time |
+| BLAST database, BLAST | `BlastDatabaseBuilder`, `BlastRunner`, `ContigService`, `pcr.BlastReports` | `makeblastdb` on the primers; `blastn` of every sample, one thread each, several samples at a time; the accepted hits attached to their samples |
 | Read search, read extension | `ReadLevelStage`, `ReadExtensionStage` | FASTQ samples: amplicons called on the baited reads; reads extended for products longer than a read |
-| Reports | `ReportGenerator` | `report.tsv`, FASTQ diagnostics, HTML report, `QAlog.txt`, `--gel` image |
+| Reports | `ReportGenerator`, `QaLogWriter` | Writes `report.tsv`, the FASTQ diagnostics, the HTML report, the `--gel` image and, last, `QAlog.txt`; returns the `RunResult`; runs no program |
 
-Samples are processed several at a time by `ParallelStageRunner`, which stops starting new samples once one has failed, or once the run is cancelled. For the BBTools steps, `ChildJavaMemory.share` splits the threads and the memory between the samples running at once: half of insilicoPCR's heap in all, at least 4 GB and at most 64 GB per program. BBTools runs with `-XX:+ExitOnOutOfMemoryError`, so running out of memory is exit code 3 (`ProgramFailedException.exitCode`). `FastqProcessor` sets such a sample aside and, after the others, runs it again alone with everything, from the step that ran out. The user-facing behaviour is on [Threads and memory in FASTQ mode](Command-line-Interface#threads-and-memory-in-fastq-mode).
+Samples are processed several at a time by `ParallelStageRunner`, on daemon threads, which stops starting new samples once one has failed, or once the run is cancelled. For the BBTools steps, `ChildJavaMemory.share` splits the threads and the memory between the samples running at once: half of insilicoPCR's heap in all, at least 4 GB and at most 64 GB per program. A BBTools program that runs out of memory stops in one of two ways: with exit code 3, from `-XX:+ExitOnOutOfMemoryError`, when the Java runtime runs out of heap; or with exit code 1 after printing `This program ran out of memory.`, when one of its k-mer tables, sized from the heap, is full (Tadpole on a large sample, with heap to spare). `ExternalProgram` reads the programs' error output, passing it on, to recognise that line (`ProgramFailedException.saidOutOfMemory`). `FastqProcessor` sets such a sample aside and, after the others, runs it again alone with everything, from the step that ran out. The user-facing behaviour is on [Threads and memory in FASTQ mode](Command-line-Interface#threads-and-memory-in-fastq-mode).
 
 ## Shared analysis core (`ca.canada.inspection.pcr`)
 
@@ -41,21 +57,32 @@ The pipeline delegates the scientific decisions to one JavaFX-free package:
 
 | Class | Responsibility |
 |---|---|
+| `PrimerId` | The primer naming rule (`<assay>-F`, `-R`, `-P`): reads an ID into its assay and role, and groups a run's primers by assay |
+| `PrimerPanel` | The primers of a run, read once by `PrimerService`: each oligo's sequence (degenerate ones expanded), the assays they form, which have a probe, and the product sizes the file declares; passed to every step that needs the primers |
 | `AmpliconOptions` | Immutable knobs: mismatch budget, 3' window/penalty, 5' truncation allowance, product size limits |
 | `BlastHitParser` | Parses BLAST TSV lines and applies the hit acceptance rules (mismatch budget, 3'-end coverage, weighted 3' penalty; probes exempt from 3' rules; trimmed probe ends and primer 3' ends compared with the template by `TrimmedEnds`, the template read alongside the report by `QueryTemplates`) |
-| `BlastReports` | Walks per-sample BLAST reports and attaches accepted hits to samples |
+| `BlastReports` | Where each sample's BLAST report is (`detailed_report/<sample>/<sample>.tsv`, named after the sample, not its file); reads the run's samples' reports and attaches their accepted hits |
 | `AmpliconCaller` | Pairs forward/reverse hits: same contig, opposite strands, convergent orientation, size limits |
 | `TrimmedEnds` | Compares the oligo bases BLAST trimmed off the ends of an alignment with the template: probe ends and primer 3' ends count only where they do not pair |
 | `QueryTemplates` | Reads the contig or read a hit lies on from the FASTA that was searched, one query at a time and at one byte per base (`PackedBases`), for `TrimmedEnds` |
-| `ConsolidatedReport` | Writes the consolidated TSV (standard and qPCR modes); also exposes its rows for read-level calling |
+| `Products` | Finds the products of a sample as `ReportRow`s: its hits paired into amplicons, an assay with a probe only where its probe binds within; the same rules for contigs, reads and extended reads |
+| `ReportRow` | One product as the report lists it (amplicon, primers, mismatches, probe); passed between the steps of a run, and turned into TSV columns only when the report is written |
 | `ReadLevelCaller` | FASTQ mode: calls amplicons on baited reads treated as tiny contigs, one call per product size, with the support rules (≥ 2 fragments, `--read-min-fraction` of the informative ones: reads carrying a primer at the product's locus) |
 | `ReadExtensionCaller` | FASTQ mode: for assays in no contig and in no read, picks the primer-carrying reads to extend and finds products on the extended reads (at least 2 reads seeded from each primer), reported when `PairSupport` confirms them |
 | `PairSupport` | FASTQ mode: checks a product found on extended reads against the sample's read pairs (every window inside enough fragments; no repeat longer than the window), so that a wrong turn through a repeat is not reported |
 | `FastqDiagnostics` | FASTQ mode: explains assays the mini-assembly did not report though their oligos are in the reads |
 | `ExpectedSizes` | Product sizes declared in primer FASTA headers (`size=`, `other=`); labels report rows `target` / `other` / `unexpected` and never filters |
-| `HtmlReport` | Writes the self-contained HTML report from the consolidated TSV: sample-by-assay grid, per-assay summary, amplicon table |
 
-Three classes outside this package take part in every run as well:
+The files are written and read by `ca.canada.inspection.report`:
+
+| Class | Responsibility |
+|---|---|
+| `ConsolidatedReport` | Writes `report.tsv` (standard and qPCR modes) from `Products` and the rows called from reads |
+| `ReportTsv` | Reads a `report.tsv` back into `ReportRow`s, by column name, for the HTML report, the gel and a past run opened in the application |
+| `HtmlReport` | Writes the self-contained HTML report from the consolidated TSV: sample-by-assay grid, per-assay summary, amplicon table; its style and script are the resources `report.css` and `report.js` |
+| `FastqDiagnosticsReport` | Writes `report_fastq_diagnostics.tsv` from the `FastqDiagnostics` findings |
+
+Three classes outside these packages take part in every run as well:
 
 | Class | Responsibility |
 |---|---|
@@ -63,9 +90,9 @@ Three classes outside this package take part in every run as well:
 | `util.FastqCheck` | Reads a FASTQ file to its end and names the first fault (empty, gzip damaged or cut short, file ending inside a read, malformed read) |
 | `pipeline.RunFailure` | Tells a failure the user can act on (reported as `Error:` and `Cause:` lines) from one that points at the program (reported with its stack trace) |
 
-## Synthetic gel (`ca.canada.inspection.insilicopcr.gel`)
+## Synthetic gel (`ca.canada.inspection.gel`)
 
-The two gel viewers (`InteractiveGelViewer`, `PaginatedGelViewer`) and the `--gel` image (`GelImageWriter`) share plain classes that need no window and have unit tests:
+The two gel viewers (`InteractiveGelViewer`, `PaginatedGelViewer`) and the `--gel` image (`GelImageWriter`, in `gel` with the rest of the JavaFX drawing) share plain classes that need no window and have unit tests:
 
 | Class | Responsibility |
 |---|---|
@@ -75,11 +102,13 @@ The two gel viewers (`InteractiveGelViewer`, `PaginatedGelViewer`) and the `--ge
 | `BandPaint` | Colours of the gel and of the bands |
 | `GelText` | Text about the amplicons of a band: tooltips, details, selection and search |
 | `GelPages` | Splitting the lanes of a large run into pages of samples |
-| `GelSvg` | The viewers' gel as an SVG document |
+| `GelScene` | What a gel picture is made of (gel, lanes, ladder, bands, labels), whatever draws it |
+| `GelNodes` | A `GelScene` as JavaFX nodes, for both viewers |
+| `GelSvg` | A `GelScene` as an SVG document |
 | `GelImages` | PNG and PDF files of the gel, their default names, snapshots of the viewer |
-| `SyntheticGelImage` | The `--gel` PNG, drawn without a window |
+| `SyntheticGelImage` | The `--gel` PNG: a `GelScene` drawn on a canvas, without a window |
 
-`BlastResult` (in `insilicopcr`) carries full alignment context (strand, subject coordinates, aligned sequences) and computes the 3'-end mismatch counts and weighted penalties. The rules themselves are documented on the [Amplicon Calling](Amplicon-Calling) page, and covered by unit tests under `src/test/java`. `EndToEndTest` runs whole runs on the five-isolate example with the BLAST+ and BBTools of the checkout.
+`BlastResult` (in `model`) carries full alignment context (strand, subject coordinates, aligned sequences) and computes the 3'-end mismatch counts and weighted penalties. The rules themselves are documented on the [Amplicon Calling](Amplicon-Calling) page, and covered by unit tests under `src/test/java`. `EndToEndTest` runs whole runs on the five-isolate example with the BLAST+ and BBTools of the checkout.
 
 ## High-level layers
 
@@ -90,13 +119,13 @@ GUI (PcrPipelineTask + window RunMonitor)  /  CLI (RunMonitor.CONSOLE)
    ↓
 Shared pipeline (InSilicoPcrPipeline)
    ↓
-Input check, primers, FASTQ processing, BLAST database, BLAST, read search and extension
+Primers, input check, FASTQ processing, BLAST database, BLAST, read search and extension
    ↓
 External programs: BBTools, BLAST+ (ExternalProgram, ParallelStageRunner)
    ↓
 Analysis core (pcr): hit filtering, amplicon calling, read-level calls
    ↓
-Reports and synthetic gel (insilicopcr.gel)
+Reports (pcr) and synthetic gel (gel)
 ```
 
 ## Design goals
