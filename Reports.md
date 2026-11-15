@@ -4,20 +4,22 @@ insilicoPCR produces report files that summarize primer hits, predicted amplicon
 
 ## Report types
 
-- runtime and quality logs (`QAlog.txt`)
+- runtime and quality logs (`QAlog.txt`): the version, the input files and samples, every setting that decides the results (each with its command-line option: mismatches, 3'/5' rules, product length, BLAST e-value, threads, input check, and the FASTQ settings when there are reads), then what the run found worth a note. The run's log lists the same settings at its start, and the HTML report under **Run details** (the e-value, threads, input check and Tadpole settings since 0.15.2)
 - detailed per-sample BLAST hit tables (`detailed_report/<sample>/<sample>.tsv`)
 - consolidated TSV report (`consolidated_report/report.tsv`)
 - HTML report (`consolidated_report/report.html`): the same results as a page to read; see [HTML report](#html-report)
 - FASTQ-mode diagnostics (`consolidated_report/report_fastq_diagnostics.tsv`), when any input is FASTQ
-- synthetic gel images rendered from the consolidated report
+- with `--gel`, the synthetic gel as `synthetic_gel_report.png` in the output folder (`synthetic_gel_report(1).png` for `report(1).tsv`); in the application, from its gel viewer
 
-If a `report.tsv` already exists in the output folder, a new run writes `report(1).tsv`, `report(2).tsv`, and so on instead of overwriting it.
+If a `report.tsv` already exists in the output folder, a new run writes `report(1).tsv`, `report(2).tsv`, and so on instead of overwriting it, each with its own log (`QAlog(1).txt`, `QAlog(2).txt`) since 0.15.2. `detailed_report/` holds the latest run's files.
 
 ## HTML report
 
 Every run writes `report.html` next to `report.tsv` (`report(1).html` next to `report(1).tsv`, and so on). It
 is one self-contained file: open it in any browser, offline, or send it to a colleague. It follows the
-browser's light or dark theme and prints. It shows exactly the rows of the TSV and hides none.
+browser's light or dark theme and prints. It shows exactly the rows of the TSV and hides none; a printout shows
+every row, whatever the filter boxes or a click on a cell left on screen (before 0.15.2 it left out the rows they
+hid, without saying so). After a click on a cell, the browser's Back button shows every row again.
 
 ![HTML report of five samples and two assays](https://raw.githubusercontent.com/duceppemo/insilicoPCR/master/docs/assets/report/html-report.png)
 
@@ -36,7 +38,7 @@ for that assay. The genomes, the primer file and the report of this run are in t
 | All amplicons | Every row of the TSV, with a filter box |
 | Read-level evidence | FASTQ input only: products called from reads (whole or extended) and products seen in too few reads to be reported |
 | Primers at contig ends | FASTA input only (since 0.15.0): assays with no product whose primers point off the ends of two contigs, or both ends of one, with the smallest product joining them would give. See [Limitations](Limitations#assemblies-fasta) |
-| Run details | Version, date, input, primer file and the amplicon settings used |
+| Run details | Version, date, input, primer file, and every setting that decides the results, as in `QAlog.txt` |
 
 The outcome of a sample for an assay uses the [product sizes declared in the primer file](Primer-FASTA-Format#declaring-product-sizes-optional), when there are any:
 
@@ -87,7 +89,7 @@ When at least one assay in the primer file defines a `-P` probe, the report appe
 | `Probe` | Probe ID |
 | `ProbeLocation` | 1-based start-end of the probe on the contig |
 | `ProbeSize` | Length of the probe match |
-| `ProbeMismatches` | Mismatches + indels in the probe alignment. A degenerate probe is searched as its variants (`_0`, `_1`, ...): on a contig, each variant that hits within `--probe-mismatches` gives its own row; a product called from reads has one row, on a representative read, with the variant that matches best (since 0.13.0; before, an arbitrary one) |
+| `ProbeMismatches` | Mismatches + indels in the probe alignment. A degenerate probe is searched as its variants (`_0`, `_1`, ...); a product has one row, with the variants of primers and probe that match best (since 0.15.2 on contigs, as on reads since 0.13.0; before, on a contig, each variant that hit gave its own row) |
 
 For an assay that defines a probe, a row is only written when the probe lies entirely within the amplicon. Probe-less assays in the same run keep these columns empty.
 
@@ -133,6 +135,8 @@ k-mer, then reads overlapping those), the baited reads are micro-assembled with 
 BLASTed against the resulting contigs. The mini-assembly can **omit the target region** or **break inside the
 amplicon**, so the forward and reverse primers land on different contigs. Recruitment only reaches about one
 fragment length beyond each primer, so amplicons longer than roughly two fragment lengths always end up split.
+Baiting itself allows substitutions only (`-m`) on k-mers as long as the shortest primer: a primer site with an
+indel or 5' mismatches may bait no read, a [known gap](Limitations#known-gaps) that the diagnostics do not list.
 
 ### Read-level calls
 
@@ -158,8 +162,10 @@ nothing about it. A read is therefore informative only when the bases that follo
 the product) resemble those of a read holding the product: at most 20% of them may differ. That threshold is
 deliberately loose: the reads of a related organism at the same locus still count, and they are what
 separates a contaminant from the sample itself. Reads carrying the primer elsewhere are counted apart and
-shown in the diagnostics (`… more read(s) carry a primer elsewhere in the genome`). When too few bases lie
-between the primers to compare (under 10), every read carrying a primer counts as informative.
+shown in the diagnostics (`… more read(s) carry a primer elsewhere in the genome`). The bases compared run from the
+primer to the far end of the shortest product at most, the other primer's site included; when there are fewer
+than 10 (a product less than 10 bases longer than the primer), every read carrying a primer counts as
+informative.
 
 A low share can also be real biology rather than contamination: in a pooled or outbred sample, or for a
 multi-copy gene, only some copies of the locus may match the primers and probe within the mismatch budget. Such an assay
@@ -194,7 +200,7 @@ of its primers**, the reads themselves are therefore extended (which assays exac
 1. Up to 150 reads carrying the forward primer and up to 150 carrying the reverse primer are taken as seeds,
    spread evenly over the input (all variants of a degenerate primer count as one primer).
 2. Tadpole extends each seed both ways through the k-mers (k = 31) of all the baited reads, by up to the maximum
-   amplicon length (`-l`), and at a branch always follows the better-supported path.
+   amplicon length (`-l`; 5000 bases with `-l 0`), and at a branch always follows the better-supported path.
 3. The extended reads are searched like contigs: same hit filters, amplicon rules and probe requirement.
 4. A product must be held by at least **2 extended reads seeded from the forward primer and at least 2 seeded
    from the reverse primer**. Sizes within 10 bp of each other are one product, taken at its most frequent

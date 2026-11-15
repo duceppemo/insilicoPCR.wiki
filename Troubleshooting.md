@@ -34,6 +34,15 @@ run-insilicoPCR.bat
 
 Do not run the application directly from inside the ZIP archive.
 
+If the launcher says `Error: could not find java.dll` or `Could not find Java SE Runtime Environment`, the folder it was extracted to has a letter outside the computer's code page in its path (a Chinese, Greek or Cyrillic letter on a computer set up for English or French, say): the Java launcher cannot find itself there. Extract it to a folder whose path has none, such as `C:\insilicoPCR`. Accented letters such as `é` are fine.
+
+## Paths on Windows
+
+- **Letters outside the code page.** Java receives command-line arguments in the computer's code page: a path with a letter outside it (`数据`, `Δ` on a computer set up for English or French) reaches it as `?`, and the run stops saying so. The external programs (BLAST+, BBTools) are given paths the same way, from the application too: the output folder's and the input files' (not the primer file's, which insilicoPCR reads itself). Rename such folders, or turn on **Use Unicode UTF-8 for worldwide language support** (Settings, Time & language, Language & region, Administrative language settings, Change system locale). Accented letters (`Données`, `Résultats`) work.
+- **Long paths.** BLAST+ cannot open a path of 260 characters or more, and Windows starts no program in such a folder, whatever the long-path setting. A run whose files would pass that length is refused at its start, naming the longest path; choose an output folder nearer the top of the drive.
+- **A trailing backslash before a quote.** In `-i "C:\my data\" -p primers.fasta`, the backslash keeps the quote, and `-i` gets the rest of the line. Leave out the last backslash: `-i "C:\my data"`.
+- **Files open in another program.** A report of the last run open in Excel cannot be replaced by the next run into the same folder: close it, or give the run another output folder.
+
 ## Windows SmartScreen warning
 
 Windows may warn about unsigned software.
@@ -56,7 +65,7 @@ If a tool is reported missing:
 - keep the `runtime/` folder beside the launcher
 - do not move files out of the release folder
 
-BBMerge, used in FASTQ mode for paired reads, also needs `runtime/common/bbmap/networks/bbmerge.bbnet.gz`. In a source checkout, `scripts/dev/verify-runtime-layout.sh` lists anything missing.
+BBMerge, used in FASTQ mode for paired reads, also needs `runtime/common/bbmap/networks/bbmerge.bbnet.gz`. In a source checkout, `REQUIRE_BINARIES=true scripts/dev/verify-runtime-layout.sh`, run from the repository root, lists anything missing.
 
 ## FASTQ run fails with `truncated or corrupt input`
 
@@ -70,9 +79,9 @@ Releases before 0.9.0 ran the second baiting pass with the `-m` mismatch budget 
 
 ## FASTQ run fails with `ran out of memory on sample`
 
-The message is `Tadpole ran out of memory on sample <name> with -Xmx<n>g` (or `BBDuk`, `BBMerge`). The sample had all the memory insilicoPCR gives a BBTools program: half of its own heap, up to 64 GB. (Samples that run out of only their share, when several run at once, are run again alone automatically; see [Threads and memory in FASTQ mode](Command-line-Interface#threads-and-memory-in-fastq-mode).)
+The message is `Tadpole ran out of memory on sample <name> with -Xmx<n>g` (or `BBDuk`, `BBMerge`). The sample had all the memory insilicoPCR gives a BBTools program: `--bbtools-memory` when given, otherwise three quarters of the memory it leaves free on the computer, at least half of its own heap; up to 64 GB. (Samples that run out of only their share, when several run at once, are run again alone automatically; see [Threads and memory in FASTQ mode](Command-line-Interface#threads-and-memory-in-fastq-mode).)
 
-- Below 64 GB (`all it could have`): give insilicoPCR more memory with Java's `-Xmx` option (`java -Xmx96g -jar insilicoPCR.jar ...`, or `JDK_JAVA_OPTIONS=-Xmx96g` before the launcher or the application).
+- Below 64 GB (`all it had`): give the BBTools programs more with `--bbtools-memory <GB>` (in the application, **FASTQ settings…**), as much as the computer can spare, or run on a computer with more memory.
 - At 64 GB (`the most insilicoPCR gives a BBTools program`): more memory does not help. The sample holds too many reads that match the primers; check the primers and the `-m` and `--5p-truncation` settings.
 - If the program's output above the message says `unable to create native thread`, it is the computer's limit on threads, not memory: use fewer threads with `-t`.
 
@@ -120,6 +129,18 @@ Since 0.12.1 a failing external tool (BLAST+, BBTools) is reported the same way:
 In the application, releases before 0.12.1 did not notice a failed `blastn` search: the run finished and the sample was shown without any product. Since 0.12.1 the run stops with `Run failed` and names the file that could not be searched.
 
 Up to 0.12.1 the application printed a Java stack trace in its output area when a run failed. Later releases print `Run failed` and an `Error:` line there for a failure you can act on (a tool that failed, a file that cannot be read or written), and keep the stack trace for anything else; the terminal the application was started from always gets the stack trace.
+
+## `Malformed input or input contains unmappable characters`
+
+A file or folder name has a letter outside ASCII (an accent) and the system locale is not UTF-8 (`LANG=C`, common in cron jobs, batch schedulers and containers): Java cannot name the file. The Linux launcher `run-insilicoPCR.sh` switches to UTF-8 itself since 0.15.2; when running the jar directly, set the locale first:
+
+```bash
+export LC_ALL=C.UTF-8
+```
+
+## A program fails and its command is in the error
+
+The error gives the command that failed and the folder it ran in, `(in <folder>)`; some of its file names are relative to that folder. To run it by hand, `cd` there first.
 
 ## A sample is missing from the report
 

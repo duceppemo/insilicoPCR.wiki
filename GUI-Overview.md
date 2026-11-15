@@ -4,7 +4,7 @@ The graphical interface is intended for interactive analysis and result review.
 
 ![The insilicoPCR window after a run](https://raw.githubusercontent.com/duceppemo/insilicoPCR/master/docs/assets/gui/main-window.png)
 
-The window of version 0.11.0 after a run on a folder of five FASTA files: the three path fields with their **Select** buttons, the run parameters on the right, the two settings buttons, the log, and the action buttons along the bottom.
+The window of version 0.15.2 after a run on a folder of five FASTA files: the three path fields with their **Select** buttons, the run parameters on the right, the two settings buttons, the log, and the action buttons along the bottom.
 
 ## Main workflow
 
@@ -24,7 +24,7 @@ Two buttons above the log open the remaining settings. Each dialog has **Default
 | Dialog | Settings | Command-line equivalents |
 |---|---|---|
 | **Amplicon settings…** | probe mismatches (blank = same as primers), 3' window, max 3' penalty, max 5' unaligned bases, min and max amplicon length | `--probe-mismatches`, `--3p-window`, `--3p-penalty`, `--5p-truncation`, `--min-length`, `--max-length` |
-| **FASTQ settings…** | Tadpole k-mer length, min k-mer count to seed, min contig coverage, min contig length; min share of informative reads for read-level calls; which assays reads are extended for, to find products longer than a read (unreported, target or off) | `--tadpole-k`, `--tadpole-min-seed`, `--tadpole-min-cov`, `--tadpole-min-contig`, `--read-min-fraction`, `--read-extension` |
+| **FASTQ settings…** | Tadpole k-mer length, min k-mer count to seed, min contig coverage, min contig length; min share of informative reads for read-level calls; which assays reads are extended for, to find products longer than a read (unreported, target or off); the BBTools memory (empty: automatic) | `--tadpole-k`, `--tadpole-min-seed`, `--tadpole-min-cov`, `--tadpole-min-contig`, `--read-min-fraction`, `--read-extension`, `--bbtools-memory` |
 
 See [Amplicon Calling](Amplicon-Calling) and [FASTQ mode and false negatives](Reports#fastq-mode-and-false-negatives) for what they do.
 
@@ -34,7 +34,7 @@ After the inputs are selected, click **Run** to start the analysis. The run firs
 
 The application displays progress and log output during the run, including the output of the external tools (BBDuk, Tadpole, BBMerge, BLAST).
 
-The application runs the same pipeline as the command line (since 0.14.0), so FASTQ samples are baited and assembled several at a time, sharing the threads and memory; the log says how (`BBTools: 2 samples at a time, each with 4 threads and -Xmx4g`). To give the application more memory, start it with `JDK_JAVA_OPTIONS=-Xmx96g ./run-insilicoPCR.sh` (on Windows, `set JDK_JAVA_OPTIONS=-Xmx96g` before `run-insilicoPCR.bat`); see [Threads and memory in FASTQ mode](Command-line-Interface#threads-and-memory-in-fastq-mode).
+The application runs the same pipeline as the command line (since 0.14.0), so FASTQ samples are baited and assembled several at a time, sharing the threads and memory; the log says how (`BBTools: 2 samples at a time, each with 4 threads and -Xmx4g`). The BBTools programs' memory is worked out from the computer; **FASTQ settings…**, **BBTools memory** sets it instead (on a computer shared with others, say); see [Threads and memory in FASTQ mode](Command-line-Interface#threads-and-memory-in-fastq-mode).
 
 On Linux, starting the launcher from a terminal is recommended because startup messages and errors are also visible in the console.
 
@@ -44,9 +44,9 @@ On Linux, starting the launcher from a terminal is recommended because startup m
 
 | Button | What it does |
 |---|---|
-| **View Gel Image** | Shows the synthetic gel of the last run of this window, whatever the output field holds by then: the report that run wrote, with a lane for every sample it analysed, with or without a band, as `--gel` draws it (before 0.15.1, the newest report in the folder, and lanes for the samples with a band only) |
+| **View Gel Image** | Shows the synthetic gel of the last run of this window, whatever the output field holds by then: the report that run wrote, with a lane for every sample it analysed, with or without a band, in black at first (**Color** offers the gene colours `--gel` draws, or the size check) (before 0.15.1, the newest report in the folder, and lanes for the samples with a band only) |
 | **View HTML Report** | Opens the [HTML report](Reports#html-report) of the last run of this window in your web browser. Enabled once a run has finished; the report of an earlier run is `consolidated_report/report.html` in its output folder |
-| **Open Previous Run** | Asks for an earlier run's output folder and shows the gel of the last run that finished there: the report and the samples its `QAlog.txt` names, one lane per sample, even if the inputs have since been moved or other files added to their folder. For a run before 0.15.1, whose log names neither, the newest report in the folder and the samples worked out from the logged input list |
+| **Open Previous Run** | Asks for an earlier run's output folder and shows the gel of the last run that finished there: the report and the samples its log names (`QAlog.txt`, or the highest-numbered `QAlog(n).txt` of a folder that holds several runs), one lane per sample, even if the inputs have since been moved or other files added to their folder. For a run before 0.15.1, whose log names neither: the newest report no newer than its `QAlog.txt` (the newest report when none is, as in a copy that lost its dates), and the samples worked out from the logged input list |
 | **Open Report TSV** | Asks for any consolidated report `.tsv` and shows it as a gel; lanes are only the samples the report has rows for |
 
 ## Synthetic gel viewer

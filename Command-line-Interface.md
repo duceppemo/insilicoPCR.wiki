@@ -28,6 +28,15 @@ usage: java -jar insilicoPCR.jar -i <input> -o <output> -p <primers> [-t
                                  unaligned at the harmless 5' end (one
                                  5'-proximal mismatch makes BLAST trim the
                                  whole tail); default: 5
+    --bbtools-memory <GB>        FASTQ mode: memory in GB that the BBTools
+                                 programs running at once share (each gets
+                                 at most 64); fewer samples run at once
+                                 rather than any getting under 4. Set it
+                                 on a computer shared with others;
+                                 default: three quarters of the memory
+                                 insilicoPCR leaves free on the computer
+                                 (a job's limit on a cluster), at least
+                                 half of its own heap
  -e,--evalue <value>             blastn e-value; deliberately permissive,
                                  since primer hits are filtered by the
                                  mismatch and 3'/5' rules instead, and
@@ -101,7 +110,7 @@ usage: java -jar insilicoPCR.jar -i <input> -o <output> -p <primers> [-t
 | Option | Default | Meaning |
 |---|---|---|
 | `-t`, `--threads` | available processors | Number of worker threads |
-| `-m`, `--mismatches` | `0` | Allowed mismatches + indels per primer; 3' bases that do not pair with the template count against the budget |
+| `-m`, `--mismatches` | `0` | Allowed mismatches + indels per primer; 3' bases that do not pair with the template count against the budget (an indel within about 7 bases of a primer's 3' end counts once per base it shifts: see [Amplicon Calling](Amplicon-Calling#weighted-3-end-check---3p-window---3p-penalty)) |
 | `--probe-mismatches` | same as `-m` | Allowed mismatches + indels per hydrolysis probe (probes bind hotter and tolerate more) |
 | `-e`, `--evalue` | `1e5` | BLASTN e-value; deliberately permissive, see [BLAST e-value](Amplicon-Calling#blast-e-value) |
 | `-l`, `--max-length` | `5000` | Maximum amplicon length in bp; `0` disables the limit |
@@ -117,16 +126,17 @@ usage: java -jar insilicoPCR.jar -i <input> -o <output> -p <primers> [-t
 | `--tadpole-min-contig` | `60` | FASTQ mode: minimum contig length kept (Tadpole `mincontig`); keep it below the shortest amplicon you expect |
 | `--read-min-fraction` | `0.3` | FASTQ mode: share (0–1) of informative reads that must hold a complete amplicon for a read-level call; see [Read-level calls](Reports#read-level-calls) |
 | `--read-extension` | `unreported` | FASTQ mode: which assays the reads carrying both primers are extended for, to find products longer than a read or merged pair. `unreported`: assays found in no contig and in no read. `target`: those, and assays that declare `size=` and show no product of that size yet. `off`: none. See [Read extension](Reports#read-extension-products-longer-than-a-read) |
+| `--bbtools-memory <GB>` | automatic | FASTQ mode: memory the BBTools programs running at once share, each at most 64 GB; fewer samples run at once rather than any getting under 4 GB. Set it on a computer shared with others; automatic is three quarters of the memory insilicoPCR leaves free on the computer (a job's limit on a cluster), at least half of its own heap (since 0.15.2) |
 | `-v`, `--version` | | Print version |
 | `-h`, `--help` | | Print help |
 
-The `--read-min-fraction`, `--read-extension` and `--tadpole-*` options only affect FASTQ input, where reads are baited and micro-assembled before BLAST; see [FASTQ mode and false negatives](Reports#fastq-mode-and-false-negatives). In the GUI they are under **FASTQ settings…**.
+The `--read-min-fraction`, `--read-extension`, `--bbtools-memory` and `--tadpole-*` options only affect FASTQ input, where reads are baited and micro-assembled before BLAST; see [FASTQ mode and false negatives](Reports#fastq-mode-and-false-negatives). In the GUI they are under **FASTQ settings…**.
 
 ### Threads and memory in FASTQ mode
 
-The BBTools programs that bait and assemble the reads run as separate Java processes. Their heap comes out of half of insilicoPCR's own heap, which the Java `-Xmx` option sets (`java -Xmx96g -jar insilicoPCR.jar ...`, or `JDK_JAVA_OPTIONS=-Xmx96g ./run-insilicoPCR.sh ...` with the launcher, which also works for the application; on Windows, `set JDK_JAVA_OPTIONS=-Xmx96g` before `run-insilicoPCR.bat`); without it, Java takes a quarter of the computer's memory. Samples are processed several at a time, and those running at once share the `-t` threads and that heap. No sample gets less than 4 GB: with less to share, fewer samples run at once. A sample alone gets all the threads and the whole half, up to 64 GB. Each step is split anew (BBMerge runs on paired samples only), and the read extension, which runs one sample at a time, gives each sample everything. The log says how it was split, for example `BBTools: 2 samples at a time, each with 4 threads and -Xmx4g`. When the threads do not divide evenly, the ones left over go to some of the samples running at once, one each, so all of `-t` is used: `BBTools: 3 samples at a time, each with 5 or 6 threads (16 in all) and -Xmx16g`.
+The BBTools programs that bait and assemble the reads run as separate Java processes. Their heap comes out of a budget of three quarters of the memory insilicoPCR leaves free on the computer (a container's limit inside one), and at least half of insilicoPCR's own heap, which the Java `-Xmx` option sets (`java -Xmx96g -jar insilicoPCR.jar ...`, or `JDK_JAVA_OPTIONS=-Xmx96g ./run-insilicoPCR.sh ...` with the launcher, which also works for the application; on Windows, `set JDK_JAVA_OPTIONS=-Xmx96g` before `run-insilicoPCR.bat`); without it, Java takes a quarter of the computer's memory. On a 16 GB computer, that gives BBTools 9 GB (before 0.15.2, the budget was half of insilicoPCR's heap only: 2 GB). The log gives the budget: `Child Java memory: 9 GB for the BBTools programs running at once`. `--bbtools-memory <GB>` sets it instead (in the application: **FASTQ settings…**, **BBTools memory**): on a computer shared with others, the automatic budget counts the memory free of insilicoPCR, not of the other users' programs. Samples are processed several at a time, and those running at once share the `-t` threads and that heap. No sample gets less than 4 GB when the budget holds that much: with less to share, fewer samples run at once, and a budget under 4 GB goes whole to one sample at a time. A sample alone gets all the threads and the whole budget, up to 64 GB. Each step is split anew (BBMerge runs on paired samples only), and the read extension, which runs one sample at a time, gives each sample everything. The log says how it was split, for example `BBTools: 2 samples at a time, each with 4 threads and -Xmx4g`. When the threads do not divide evenly, the ones left over go to some of the samples running at once, one each, so all of `-t` is used: `BBTools: 3 samples at a time, each with 5 or 6 threads (16 in all) and -Xmx16g`.
 
-A sample whose BBTools program runs out of its share of memory is set aside with a warning, and once the other samples are done, it is run again alone, with all the threads and the whole half, from the step that ran out. Only if it runs out of memory alone too does the run fail, saying to give insilicoPCR more memory; see [Troubleshooting](Troubleshooting#fastq-run-fails-with-ran-out-of-memory-on-sample).
+A sample whose BBTools program runs out of its share of memory is set aside with a warning, and once the other samples are done, it is run again alone, with all the threads and the whole budget, from the step that ran out. Only if it runs out of memory alone too does the run fail, saying to give the BBTools programs more memory with `--bbtools-memory`; see [Troubleshooting](Troubleshooting#fastq-run-fails-with-ran-out-of-memory-on-sample).
 
 See [Amplicon Calling](Amplicon-Calling) for exactly how the mismatch budget, the 3'-end penalty, and the size limits decide which amplicons are reported.
 
@@ -174,6 +184,8 @@ See [Amplicon Calling](Amplicon-Calling) for exactly how the mismatch budget, th
   -o results/ \
   -l 0
 ```
+
+In FASTQ mode, the read extension still extends reads by at most 5000 bases each way with `-l 0`; a longer product is found only if the mini-assembly or a read holds it.
 
 ## Notes
 
