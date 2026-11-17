@@ -4,7 +4,7 @@ insilicoPCR produces report files that summarize primer hits, predicted amplicon
 
 ## Report types
 
-- runtime and quality logs (`QAlog.txt`): the version, the input files and samples, every setting that decides the results (each with its command-line option: mismatches, 3'/5' rules, product length, BLAST e-value, threads, input check, and the FASTQ settings when there are reads), then what the run found worth a note. The run's log lists the same settings at its start, and the HTML report under **Run details** (the e-value, threads, input check and Tadpole settings since 0.15.2)
+- runtime and quality logs (`QAlog.txt`): the version, the input files and samples, every setting that decides the results (each with its command-line option: mismatches, 3'/5' rules, product length, BLAST e-value, threads, input check, and the FASTQ settings when there are reads), the versions of the tools used (`Tools:` BLAST+, BBTools, Java; since 0.15.3), the assays sharing a reaction (`mix=`), then what the run found worth a note. The run's log lists the same settings at its start, and the HTML report under **Run details** (the e-value, threads, input check and Tadpole settings since 0.15.2)
 - detailed per-sample BLAST hit tables (`detailed_report/<sample>/<sample>.tsv`)
 - consolidated TSV report (`consolidated_report/report.tsv`)
 - HTML report (`consolidated_report/report.html`): the same results as a page to read; see [HTML report](#html-report)
@@ -17,7 +17,9 @@ If a `report.tsv` already exists in the output folder, a new run writes `report(
 
 Every run writes `report.html` next to `report.tsv` (`report(1).html` next to `report(1).tsv`, and so on). It
 is one self-contained file: open it in any browser, offline, or send it to a colleague. It follows the
-browser's light or dark theme and prints. It shows exactly the rows of the TSV and hides none; a printout shows
+browser's light or dark theme and prints. It shows exactly the rows of the TSV and hides none (on a run of more
+than 50,000 amplicons, "All amplicons" lists the first 50,000, saying so, while the grid and the counts cover every
+one, and a click on a grid cell whose rows are past them says `report.tsv` has them: since 0.15.3, before which such a page, millions of rows, could not be opened, or even written); a printout shows
 every row, whatever the filter boxes or a click on a cell left on screen (before 0.15.2 it left out the rows they
 hid, without saying so). After a click on a cell, the browser's Back button shows every row again.
 
@@ -38,7 +40,7 @@ for that assay. The genomes, the primer file and the report of this run are in t
 | All amplicons | Every row of the TSV, with a filter box |
 | Read-level evidence | FASTQ input only: products called from reads (whole or extended) and products seen in too few reads to be reported |
 | Primers at contig ends | FASTA input only (since 0.15.0): assays with no product whose primers point off the ends of two contigs, or both ends of one, with the smallest product joining them would give. See [Limitations](Limitations#assemblies-fasta) |
-| Run details | Version, date, input, primer file, and every setting that decides the results, as in `QAlog.txt` |
+| Run details | Version, date, input, primer file, the assays sharing a reaction (`mix=`), every setting that decides the results, and the versions of the tools used (`Tools`), as in `QAlog.txt` |
 
 The outcome of a sample for an assay uses the [product sizes declared in the primer file](Primer-FASTA-Format#declaring-product-sizes-optional), when there are any:
 
@@ -49,9 +51,9 @@ The outcome of a sample for an assay uses the [product sizes declared in the pri
 | Amber outline, `≈` | Other known product | Only a product declared as another known size (`other=`) |
 | Red dashed outline, `!` | Unexpected size | Only a product of a size the primer file does not declare |
 | Dotted outline, `?` | Seen in too few reads | FASTQ input: a complete amplicon is in some reads, too few to report (`WEAK_READ_SUPPORT`) |
-| Dotted outline, `?` | Not confirmed by read pairs | FASTQ input: reads extended from both primers hold a product, but the read pairs do not confirm it; not reported (`EXTENSION_NOT_SUPPORTED_BY_PAIRS`, `EXTENSION_THROUGH_UNRESOLVED_REPEAT`) |
+| Dashed outline, `⇄` | Not confirmed by read pairs | FASTQ input: extended reads hold a product, but the read pairs do not confirm it; not reported (`EXTENSION_NOT_SUPPORTED_BY_PAIRS`, `EXTENSION_THROUGH_UNRESOLVED_REPEAT`) |
 | `◇` | Primers at contig ends | FASTA input: no contig holds a product, but the primers point off the ends of two contigs, or both ends of one, and joined they would give one within `--max-length`. Neither positive nor negative: the assembly may break inside the product, or the sequence may be circular. Check with a more complete assembly, or with the reads |
-| `○` | Not checkable from reads | FASTQ input run with `--read-extension off`: both primers are in the reads, no product was found, and a product of the declared size is longer than a read or merged pair could hold. Not a reliable negative; rerun with the [read extension](#read-extension-products-longer-than-a-read) on, or confirm on an assembly |
+| `○` | Not checkable from reads | FASTQ input: both primers are in the reads and no product was found, but the reads could not have shown one: with `--read-extension off`, a product of the declared size is longer than a read or merged pair could hold; or the reads extended from the primers loop in a tandem repeat on the way to the product (`EXTENSION_IN_TANDEM_REPEAT`, since 0.15.3). Not a reliable negative; rerun with the [read extension](#read-extension-products-longer-than-a-read) on, or confirm on an assembly (of long reads, for a repeat) or by PCR |
 | `·` | No product | |
 | `◐` beside the size | A primer binds only partly | Added to any of the outcomes above when every product that decides it has a primer with unaligned 5' bases. The product is reported as usual; whether such a primer anneals in a reaction is for you to judge from the [primer binding columns](#primer-binding-columns) |
 
@@ -63,19 +65,22 @@ than from the mini-assembly.
 
 ## Consolidated report
 
+
 The consolidated report is the primary summary table: one row per predicted amplicon that passed the [amplicon calling rules](Amplicon-Calling).
+
+A cell a spreadsheet would take for a formula (it starts with `=` or `@`, or with `+` or `-` and is not a number: a contig description `=HYPERLINK(...)`, a sample file named `-ctrl.fasta`) is written after an apostrophe, since 0.15.3: `'-ctrl`. Excel and LibreOffice then show the text as it is, where they showed `#NAME?`, or a link to follow; the program's own readers (the gel, **Open Previous Run**) take the apostrophe off, and so should a script that reads the report.
 
 ### Standard PCR mode columns
 
 | Column | Meaning |
 |---|---|
 | `Sample` | Sample name (from the input file name) |
-| `Gene` | Assay name (primer ID without the `-F`/`-R`/`-P` suffix) |
-| `GenomeLocation` | 1-based start-end of the product on the contig |
-| `AmpliconSize` | Product length in bp, primers included |
+| `Gene` | Assay name (primer ID without the `-F`/`-R`/`-P` suffix); for a product of two assays that share a reaction (`mix=`), their names joined by `+` (`stxQ+toxA`), since 0.15.3 |
+| `GenomeLocation` | 1-based start-end of the product on the contig; on a circular sequence, a product across its origin starts after it ends (`1780-279`, since 0.15.3) |
+| `AmpliconSize` | Product length in bp: both primers in full and the template between their 3' ends. It can differ from the span of `GenomeLocation`: by the length of an insertion or deletion in a primer site, and round a circle's origin, where the location starts after it ends (see [Amplicon Calling](Amplicon-Calling)) |
 | `Contig` | Contig/sequence ID the product sits on |
 | `Contig Description` | Free text from the contig FASTA header |
-| `ForwardPrimers` / `ReversePrimers` | Primer IDs that formed the pair (degenerate variants keep their `_n` suffix) |
+| `ForwardPrimers` / `ReversePrimers` | Primer IDs that formed the pair (degenerate variants keep their `_n` suffix). Since 0.15.3 they can name one role twice (`toxA-F` and `toxA-F`: a product of one primer alone, at an inverted repeat) or two assays (a product of two assays in one reaction); the first is then the primer on the plus strand. The HTML report tags such a product **one primer** or **two assays**, and says why in the cell's hover text. See [Amplicon Calling](Amplicon-Calling#stage-2-amplicon-calling) |
 | `ForwardMismatches` / `ReverseMismatches` | Mismatches + indels for each primer, as counted against `-m`. The 3' bases BLAST trimmed off its alignment are compared with the template and counted when they do not pair; a 3' base beyond the end of a contig or read counts too. Unpaired 5' bases are not included (see [Primer binding columns](#primer-binding-columns)) |
 | `Forward3PrimeMismatches` / `Reverse3PrimeMismatches` | Number of imperfections within the 3'-end window (default last 5 bases) |
 | `Strand` | `+` when the forward primer matched the plus strand; `-` when the assay matched the reverse strand |
@@ -86,8 +91,8 @@ When at least one assay in the primer file defines a `-P` probe, the report appe
 
 | Column | Meaning |
 |---|---|
-| `Probe` | Probe ID |
-| `ProbeLocation` | 1-based start-end of the probe on the contig |
+| `Probe` | Probe ID. When the probe binds twice inside a product, the row shows the site with the fewest mismatches, then the one nearest the product's start (since 0.15.3) |
+| `ProbeLocation` | 1-based start-end of the probe on the contig (across a circle's origin, as for the product) |
 | `ProbeSize` | Length of the probe match |
 | `ProbeMismatches` | Mismatches + indels in the probe alignment. A degenerate probe is searched as its variants (`_0`, `_1`, ...); a product has one row, with the variants of primers and probe that match best (since 0.15.2 on contigs, as on reads since 0.13.0; before, on a contig, each variant that hit gave its own row) |
 
@@ -99,9 +104,9 @@ After the columns above (and the probe columns, when present):
 
 | Column | Meaning |
 |---|---|
-| `Forward5PrimeUnaligned` / `Reverse5PrimeUnaligned` | Bases at the 5' end of the primer that do not pair with the template: of the bases BLAST left out of its alignment, the ones that differ from the template (bases beyond the end of a contig or read count too) |
+| `Forward5PrimeUnaligned` / `Reverse5PrimeUnaligned` | Bases within `--5p-truncation` of the primer's 5' end that do not pair with the template: the bases BLAST left out of its alignment that differ from the template (bases beyond the end of a contig or read count too), and, since 0.15.3, the mismatches and indels it kept aligned there |
 
-The bases BLAST left out are allowed up to `--5p-truncation` (default 5), whether they pair or not, and are **not** counted in the mismatch columns.
+The first `--5p-truncation` bases (default 5) may differ from the template, whether BLAST left them out or aligned them, and are **not** counted in the mismatch columns.
 A row can therefore show `0` mismatches for a primer that is held by its 3' end only. With
 `--5p-truncation 8`, a 17-base primer is accepted on a 9-base match:
 
@@ -124,19 +129,39 @@ When at least one assay in the primer file [declares product sizes](Primer-FASTA
 
 The label is information only. Every product is reported whatever its size, with or without a declaration; an `unexpected` row is a product a real PCR would amplify too.
 
+
+### Circular sequences
+
+Since 0.15.3, a circular sequence is searched as a circle: a PCR on a plasmid, a mitochondrial genome or a complete chromosome makes the product across its origin, which on the sequence as written is in two pieces, at its two ends. A sequence is circular when
+
+- its FASTA header says so: `circular=true` (Unicycler, Flye, Bakta) or `[topology=circular]` (NCBI's submission tools), in the description after the ID;
+- or it is a contig of the FASTQ-mode mini-assembly, of 100 bp or more, that closes on itself: one Tadpole calls a `self-loop`, or one whose end repeats 12 or more of its first bases. Tadpole writes a circle with some of its first bases again at its end, 2 or k - 1 of them on a self-loop; the circle is the contig without them.
+
+A sequence whose header says it is circular is searched as a circle whatever its length.
+
+A product across the origin is reported with its location starting after it ends: on a 3,000-bp plasmid, `2901-100` is 2,901 to 3,000 then 1 to 100, 200 bp. A primer or probe site across the origin is found whole. In the per-sample BLAST table (`detailed_report/<sample>/<sample>.tsv`) such a site ends past the sequence's length (`2989-3012` on a 3,000-bp circle): its positions go on past the origin, where the report gives them on the circle (`2989-12`). A circle is never in the HTML report's *Primers at contig ends* (`◇`): it has no ends.
+
+The mini-assembly builds its contigs on one thread, since 0.15.3: built on several, its contigs differed between runs of the same reads (a circle written from another point, contigs numbered otherwise, now and then one lost or joined), and so did the report. Its k-mers are still loaded on every thread (Tadpole's `buildthreads=1`, with `ways=31`): the same contigs as on one thread throughout. On 9.7 million baited reads it takes 112 s (305 s on one thread throughout, 43 s on 16 threads throughout, with contigs that varied).
 ## Detailed per-sample reports
 
-The `detailed_report` folder keeps the raw BLAST tabular output per sample (with a header line), useful for auditing why a primer hit was or was not accepted. Columns follow BLAST `-outfmt "6 qseqid sseqid positive mismatch gaps evalue bitscore slen length qstart qend qseq sstart send sseq"`.
+The `detailed_report` folder keeps each sample's BLAST hits that the rules accept (with a header line), the ones its products are made from: useful for auditing a call. Columns follow BLAST `-outfmt "6 qseqid sseqid positive mismatch gaps evalue bitscore slen length qstart qend qseq sstart send sseq"`. Before 0.15.3 it kept every alignment blastn wrote, rejected ones included: 1.5 million lines (140 MB) for one bacterial genome and a 40-assay panel, of which a few thousand were primer sites. A sequence longer than 1 Mb (a chromosome) is searched in overlapping pieces of 1 Mb, since 0.15.3: BLAST's e-value grows with the length of the sequence searched, and on a whole chromosome a primer site within `-m 2` or `-m 3` could get one above the cut-off and be dropped, though a draft of the same genome kept it. The hits are put back on the sequence, at its own positions, so the table and the report show it whole; each hit comes from the one piece that holds it whole (the pieces share 1,000 bases, each half of the share belonging to one of them).
 
 ## FASTQ mode and false negatives
 
 FASTQ input is not assembled into a genome. The reads are baited twice with BBDuk (reads carrying a primer
-k-mer, then reads overlapping those), the baited reads are micro-assembled with Tadpole, and the primers are
-BLASTed against the resulting contigs. The mini-assembly can **omit the target region** or **break inside the
+k-mer, then reads overlapping those of them that hold a primer site the rules accept, found with blastn: since
+0.15.3, before which the second baiting started from every read of the first, and with permissive settings took
+whole families of rRNA, mitochondrial and repeat reads that share a short k-mer with a primer and hold no site; and
+since 0.15.3 those reads are trimmed of adapter read-through and poly-G tails first, an adapter in one baiting every
+adapter dimer of the library),
+the baited reads are micro-assembled with Tadpole, and the primers are BLASTed against the resulting contigs. The mini-assembly can **omit the target region** or **break inside the
 amplicon**, so the forward and reverse primers land on different contigs. Recruitment only reaches about one
 fragment length beyond each primer, so amplicons longer than roughly two fragment lengths always end up split.
-Baiting itself allows substitutions only (`-m`) on k-mers as long as the shortest primer: a primer site with an
-indel or 5' mismatches may bait no read, a [known gap](Limitations#known-gaps) that the diagnostics do not list.
+Baiting allows `-m` substitutions (at most 3, BBDuk's limit: `-m 4` and more stopped every run with reads before 0.15.3) and `-m` indels (at most 2: none at `-m 0`) on k-mers shorter than the primers by `--5p-truncation` (at least
+16 plus `-m` bases, and shorter than the shortest primer; since 0.15.3, before which they were as long as the shortest
+primer, substitutions only): a primer site with more differences may still bait no read, a
+[known gap](Limitations#known-gaps). The diagnostics then list the assay as `PARTIAL_BAIT` when the other primer
+baits reads, and not at all when neither does.
 
 ### Read-level calls
 
@@ -201,10 +226,17 @@ of its primers**, the reads themselves are therefore extended (which assays exac
    spread evenly over the input (all variants of a degenerate primer count as one primer).
 2. Tadpole extends each seed both ways through the k-mers (k = 31) of all the baited reads, by up to the maximum
    amplicon length (`-l`; 5000 bases with `-l 0`), and at a branch always follows the better-supported path.
+   The baited reads run out about a fragment from each primer, so this is done in rounds (since 0.15.3): while
+   an assay has no product closed and its extended reads still grow, the sample's reads sharing a k-mer with the
+   last 500 bases at each end of its extended reads are baited, with their mates, and every seed is extended
+   again through all the reads baited so far; at most 20 rounds. Before, a product longer than 1.5 to 2 kb never
+   closed, however deep the sample. Kept: `_extensionEnds.fasta` (the ends of the last round) and
+   `_extensionReads.fastq.gz` (the reads the rounds baited).
 3. The extended reads are searched like contigs: same hit filters, amplicon rules and probe requirement.
-4. A product must be held by at least **2 extended reads seeded from the forward primer and at least 2 seeded
-   from the reverse primer**. Sizes within 10 bp of each other are one product, taken at its most frequent
-   size.
+4. A product must be held by at least **2 extended reads seeded from one primer**, either one. Before 0.15.3 it
+   needed 2 from each: at a locus of two products (two alleles, a mixture of strains, paralogs) the reads of one
+   primer follow one branch and those of the other the other, and neither product was called. Sizes within 10 bp
+   of each other are one product, taken at its most frequent size.
 5. Such a product is then **checked against the sample's read pairs**, described below, and reported only when
    they support it over its whole length. Each product reported gets its own row.
 
@@ -289,10 +321,18 @@ Every assay the mini-assembly did not report but whose oligos are in the baited 
 reports only at another size than a product called from reads, is listed in
 `report_fastq_diagnostics.tsv` (named after the consolidated report, e.g. `report(1)_fastq_diagnostics.tsv`),
 summarized in `QAlog.txt`, and noted on the console or in the GUI log. Files kept per sample under
-`detailed_report/<sample>/`: `_merged.fastq.gz` / `_unmerged.fastq.gz` (BBMerge output, paired-end input only), `_baitedReads.fasta`
+`detailed_report/<sample>/`: `_targetMatches.fastq.gz` (the first baiting: reads sharing a k-mer with a primer),
+`_baitAnchors.fastq.gz` (those of them holding a primer site the rules accept, with their mates, since 0.15.3),
+`_baitAnchorsTrimmed.fastq.gz` (the anchors with adapter read-through and poly-G tails cut off, each mate on its own:
+what the second baiting baits from, since 0.15.3; one anchor ending in a TruSeq adapter baited every adapter dimer of
+a library),
+`_doubleTargetMatches.fastq.gz` (the second baiting: reads overlapping the anchors), `_assembly.fasta` (the
+mini-assembly, searched like an assembly, its hits in `<sample>.tsv`), `_merged.fastq.gz` / `_unmerged.fastq.gz` (BBMerge output, paired-end input only), `_baitedReads.fasta`
 (the reads searched, renamed `read_<n>` with the original name as description) and `_baitedReads.blast.txt`
-(their BLAST hits), and, when reads were extended, `_extensionSeeds.fasta`, `_extendedReads.fasta`,
-`_extendedReads.blast.txt`, `_extensionCandidates.fasta` and `_extensionCandidateReads.fastq.gz`.
+(their BLAST hits the rules accept: since 0.15.3, as in the sample's own table; before, every alignment, half a
+million lines for one sample), and, when reads were extended, `_extensionSeeds.fasta`, `_extendedReads.fasta`,
+`_extendedReads.blast.txt`, `_extensionCandidates.fasta`, `_extensionCandidateReads.fastq.gz`, `_extensionEnds.fasta`
+and `_extensionReads.fastq.gz`.
 
 | Column | Meaning |
 |---|---|
@@ -307,12 +347,13 @@ summarized in `QAlog.txt`, and noted on the console or in the GUI log. Files kep
 |---|---|
 | `CALLED_FROM_READS` | Reported in `report.tsv` from reads |
 | `CALLED_BY_EXTENSION` | A product that no contig and no read holds, but reads extended from both primers do, and that the read pairs support: reported in `report.tsv` (`FASTQ read-extension call`). `ReadDetail` gives the size and the extended reads holding it per side, then any product withheld or held by too few extended reads. With `--read-extension target` the assay can show other products too (`Assembly` is then `OTHER_PRODUCT_ONLY`) |
-| `EXTENSION_NOT_SUPPORTED_BY_PAIRS` | Reads extended from both primers hold a product, but read pairs do not span one of its windows, or are too few to verify it. **Not reported, and warned about**: this is what a wrong turn through a repeat looks like. `ReadDetail` gives the weakest window, its position and the median |
-| `EXTENSION_THROUGH_UNRESOLVED_REPEAT` | Reads extended from both primers hold a product that passes through a repeat with another copy in the sample, longer than the read pairs can bridge. **Not reported, and warned about**: a real product and a wrong turn look the same there. `ReadDetail` gives the repeat's position |
+| `EXTENSION_NOT_SUPPORTED_BY_PAIRS` | Extended reads hold a product, but read pairs do not span one of its windows, or are too few to verify it. **Not reported, and warned about**: this is what a wrong turn through a repeat looks like. `ReadDetail` gives the weakest window, its position and the median |
+| `EXTENSION_THROUGH_UNRESOLVED_REPEAT` | Extended reads hold a product that passes through a repeat with another copy in the sample, longer than the read pairs can bridge. **Not reported, and warned about**: a real product and a wrong turn look the same there. `ReadDetail` gives the repeat's position |
 | `WEAK_READ_SUPPORT` | Complete amplicons in reads, but fewer than 2 or under `--read-min-fraction` (default 30%) of informative reads. **Not reported, and warned about**: contamination, index hopping, a mixed sample, or a locus of which only some copies match the assay. Inspect the reads before trusting either answer |
 | `NOT_IN_READS` | Both primers are in the reads, but no read holds a complete amplicon, and the reads were not extended (`--read-extension off`). Conclusive only for amplicons up to `CheckableLength`; a longer amplicon cannot be ruled out |
-| `NOT_CLOSED_BY_EXTENSION` | Both primers are in the reads, no read holds a complete amplicon, and extending the reads did not join the primers from both sides. `ReadDetail` gives the number of reads extended and anything seen from one side only. A negative, weaker than one on an assembly, especially when few reads carry the primers |
-| `PARTIAL_BAIT` | Only some of the assay's primers are in the reads (e.g. one primer site diverged beyond `-m`); usually a true negative |
+| `NOT_CLOSED_BY_EXTENSION` | Both primers are in the reads, no read holds a complete amplicon, and extending the reads did not join the primers (at least 2 extended reads of one primer holding a product). `ReadDetail` gives the number of reads extended and anything seen too few times. A negative, weaker than one on an assembly, especially when few reads carry the primers |
+| `EXTENSION_IN_TANDEM_REPEAT` | As `NOT_CLOSED_BY_EXTENSION`, but most of the extended reads end in a tandem repeat ((AT)n, (CAG)n, a VNTR), which they loop in: the extension follows the better-supported branch, and in a repeat longer than a k-mer the repeat's own k-mers outnumber the way out. **Inconclusive**, since 0.15.3 (before, a plain negative): a product through the repeat is neither shown nor ruled out; confirm it on an assembly of long reads, or by PCR. `ReadDetail` names the repeat's unit |
+| `PARTIAL_BAIT` | Only some of the assay's primers are in the reads: one primer site diverged beyond `-m`, a true negative, or one with more 5' mismatches than the bait's k-mer leaves out, which an assembly would accept (a [known gap](Limitations#known-gaps)) |
 
 | Assembly | Meaning |
 |---|---|

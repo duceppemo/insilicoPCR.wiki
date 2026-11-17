@@ -10,11 +10,11 @@ The window of version 0.15.2 after a run on a folder of five FASTA files: the th
 
 The GUI lets users select:
 
-- input FASTA/FASTQ file or directory (**Select ▾** → **File…** or **Folder…**, or drag it onto the field; files and folders are told apart automatically)
+- input FASTA/FASTQ file or directory (**Select ▾** → **File…** or **Folder…**, or drag it onto the field; files and folders are told apart automatically; a field takes one file or folder, so dropping both files of a read pair is refused: drop their folder)
 - primer FASTA file
 - output directory
-- number of worker threads
-- allowed primer mismatches
+- number of worker threads (one fewer than the computer's processors at most, so the window stays responsive; the command line's `-t` default is all of them)
+- allowed primer mismatches (0 to 3; `-m` on the command line takes any number)
 - BLAST e-value
 
 Paths can also be typed or pasted into the input, primer and output fields: a leading `~` is your home folder, and a relative path is made absolute.
@@ -28,7 +28,7 @@ Two buttons above the log open the remaining settings. Each dialog has **Default
 
 See [Amplicon Calling](Amplicon-Calling) and [FASTQ mode and false negatives](Reports#fastq-mode-and-false-negatives) for what they do.
 
-After the inputs are selected, click **Run** to start the analysis. The run first checks every input file (since 0.13.0): a sample with an empty, damaged or malformed file is left out with a `Warning:` line in the log and the other samples are run; see [Input check](Running-Analyses#input-check). **Run** stays disabled until the run ends, so two runs cannot write to the same output folder at once.
+After the inputs are selected, click **Run** to start the analysis. The run first checks every input file (since 0.13.0): a sample with an empty, damaged or malformed file is left out with a `Warning:` line in the log and the other samples are run; see [Input check](Running-Analyses#input-check). While a run goes on, **Run** reads **Stop**: it asks for confirmation, then stops the run and the programs it runs, and the window stays open (since 0.15.3; before, only closing the window stopped a run). The run writes no report; what the window showed of it is added to `log.txt` with `Run cancelled`. The button reads **Stopping…** until the run has ended, then **Run** again, so two runs of the window never write to one output folder at once.
 
 ## Progress and logs
 
@@ -38,15 +38,15 @@ The application runs the same pipeline as the command line (since 0.14.0), so FA
 
 On Linux, starting the launcher from a terminal is recommended because startup messages and errors are also visible in the console.
 
-`QAlog.txt` is rewritten at the end of every run that finishes, as on the command line; it names the report the run wrote and the samples it analysed. At the end of every run, finished, failed or stopped, what the window showed of it is added to `log.txt` in its output folder (before 0.15.1, `log.txt` was written for the last run only, when the window closed). Closing the window during a run stops it and the external tools it runs; the run still adds to `log.txt` (`Run cancelled`) and leaves the `QAlog.txt` of the last finished run in the folder.
+`QAlog.txt` is rewritten at the end of every run that finishes, as on the command line; it names the report the run wrote and the samples it analysed. At the end of every run, finished, failed or stopped, what the window showed of it is added to `log.txt` in its output folder (before 0.15.1, `log.txt` was written for the last run only, when the window closed), under a line giving the run's date and time and its input, primer file and output folder (since 0.15.3: the runs of a folder followed one another in it, without them). Closing the window during a run stops it and the external tools it runs; the run still adds to `log.txt` (`Run cancelled`) and leaves the `QAlog.txt` of the last finished run in the folder.
 
 ## Post-run actions
 
 | Button | What it does |
 |---|---|
 | **View Gel Image** | Shows the synthetic gel of the last run of this window, whatever the output field holds by then: the report that run wrote, with a lane for every sample it analysed, with or without a band, in black at first (**Color** offers the gene colours `--gel` draws, or the size check) (before 0.15.1, the newest report in the folder, and lanes for the samples with a band only) |
-| **View HTML Report** | Opens the [HTML report](Reports#html-report) of the last run of this window in your web browser. Enabled once a run has finished; the report of an earlier run is `consolidated_report/report.html` in its output folder |
-| **Open Previous Run** | Asks for an earlier run's output folder and shows the gel of the last run that finished there: the report and the samples its log names (`QAlog.txt`, or the highest-numbered `QAlog(n).txt` of a folder that holds several runs), one lane per sample, even if the inputs have since been moved or other files added to their folder. For a run before 0.15.1, whose log names neither: the newest report no newer than its `QAlog.txt` (the newest report when none is, as in a copy that lost its dates), and the samples worked out from the logged input list |
+| **View HTML Report** | Opens the [HTML report](Reports#html-report) of the last run of this window in your web browser. Enabled once a run has finished, and stays so for that run when a later one fails or is stopped (since 0.15.3); the report of an earlier run is `consolidated_report/report.html` in its output folder |
+| **Open Previous Run** | Asks for an earlier run's output folder and shows the gel of the last run that finished there: the report and the samples its log names (`QAlog.txt`, or the highest-numbered `QAlog(n).txt` of a folder that holds several runs), one lane per sample, even if the inputs have since been moved or other files added to their folder. A run of a version before 0.15.1, whose log names neither, is not reopened since 0.15.3 (before, the report and samples were worked out from the folder's dates and the logged input list): open its `report.html`, or run it again |
 | **Open Report TSV** | Asks for any consolidated report `.tsv` and shows it as a gel; lanes are only the samples the report has rows for |
 
 ## Synthetic gel viewer

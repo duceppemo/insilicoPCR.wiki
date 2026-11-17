@@ -10,7 +10,7 @@ Each FASTA record ID must end with a role suffix.
 | `-R` | Reverse primer |
 | `-P` | Probe |
 
-The text before the final suffix is treated as the assay, gene, or target name.
+The text before the final suffix is treated as the assay, gene, or target name. The role letter ends the ID, or comes before an underscore (`toxB-F_2`, a second forward primer): an ID such as `stxQ-FAM`, a probe named for its dye, `toxA-Rev`, `toxA-F2` or a lower-case role letter, `toxA-f`, is refused with a message, since 0.15.3 (before, the letter after the last `-` was read, so `stxQ-FAM` was a second forward primer, and its assay lost its probe). An oligo must have at least 7 bases, BLAST's shortest word: a shorter one never has a hit, and is refused.
 
 For example:
 
@@ -116,7 +116,7 @@ ACTG...
 CAGT...
 ```
 
-The ID ends at the first blank (space or tab); anything after it on the header line is a description. Use underscores or hyphens inside the assay name, and keep the final role suffix as the last part of the ID.
+The ID ends at the first blank (space or tab); anything after it on the header line is a description. Use underscores or hyphens inside the assay name, and keep the final role suffix as the last part of the ID. An ID holds ASCII letters, digits and punctuation only: BLAST writes any other character (`é`, `Δ`) as `#` in its database, and a primer so renamed found nothing, without a word (before 0.15.3). Such an ID is refused, naming the character; the description after the ID can hold any.
 
 Good:
 
@@ -182,8 +182,27 @@ Rules:
 - `size=` and `other=` can sit on different primers of the same assay. Giving the same word twice for one
   assay is accepted only when the values agree.
 - A size that matches both `size=` and `other=` is labelled `target`.
+- An assay that declares `other=` must declare `size=` too: without a target, none of its products could ever be positive. Such a primer file is refused (since 0.15.3).
 - A value that cannot be read (`size=434bp`, `size=450-420`) stops the run with a message naming the primer.
 - The column appears only when at least one assay declares a size, so reports of primer files without
   declarations are unchanged. The ranges used are recorded in `QAlog.txt`.
 - The declaration does not change `--min-length`/`--max-length`: a product outside those limits is still not
   reported, declared or not.
+
+
+## Assays in one reaction (multiplex)
+
+A primer file can hold assays run on their own and assays run together in one tube. To say that assays share a reaction, give them the same `mix=<name>` after a primer's ID, on any one of each assay's primers:
+
+```text
+>toxA-F mix=panel1
+TTTCCTCATGCAATTCAAAACC
+>toxA-R
+ATGTCCGTAATGTAGGCGAAA
+>stxQ-F mix=panel1 size=118
+...
+>its-F size=434
+...
+```
+
+The primers of the assays of one group then also pair with each other, any role with any role, as they would in the tube: such a product is reported under the two assays' names joined by `+` (`stxQ+toxA`), tagged **two assays** in the HTML report (see [Amplicon Calling](Amplicon-Calling#stage-2-amplicon-calling)). `its`, without `mix=`, is run on its own, as every assay of a file without `mix=` is. An assay is in one reaction: two different `mix=` names for one assay are refused, and so is an assay named as a product of two assays of one reaction (an assay `a+b` beside `a` and `b` sharing `mix=`). A primer two assays of a reaction share can be written under each one's ID: the product it makes is reported once (see [Amplicon Calling](Amplicon-Calling#stage-2-amplicon-calling)). `QAlog.txt` lists the groups. Since 0.15.3. Since 0.15.3 an assay that shares a reaction may not have `+` in its ID: `a` with `b+c`, and `a+b` with `c`, would both be reported as `a+b+c`.

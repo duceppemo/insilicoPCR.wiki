@@ -92,7 +92,7 @@ The run takes well under a minute on a desktop machine (14 seconds here). It wri
 | `consolidated_report/report.tsv` | The same results as a table, one row per amplicon |
 | `consolidated_report/report_fastq_diagnostics.tsv` | For the read sets: assays not reported although their primers are in the reads (none in this run) |
 | `synthetic_gel_report.png` | The gel image asked for with `--gel` |
-| `detailed_report/<sample>/` | Raw BLAST hits per sample; for the read sets, also the baited reads and the mini-assembly |
+| `detailed_report/<sample>/` | The BLAST hits behind each sample's products; for the read sets, also the baited reads and the mini-assembly |
 | `QAlog.txt` | Version, inputs and settings |
 
 ## 4. The HTML report
@@ -156,9 +156,9 @@ See [GUI Overview](GUI-Overview) for the other buttons and the settings dialogs.
 
 ## 8. Things to try next
 
-- Re-run with `-m 2` and watch the same four products come out, with the same sizes and mismatch counts — the assays match their target perfectly, and near-neighbor sites still fail the 3'-end rules. Only the contig name and coordinates of the read sample change: `-m` also loosens read baiting, so the mini-assembly comes out differently.
+- Re-run with `-m 2` and watch the same four products come out, with the same sizes and mismatch counts — the assays match their target perfectly. A fifth comes out too: `hly702` on `lmono_EGDe`, 3226 bp, labelled `unexpected`, made by the same primers at two sites 3 kb apart, the forward one with 2 mismatches and 4 unpaired 5' bases (`ForwardMismatches 2`, `Forward5PrimeUnaligned 4`). A permissive `-m` lets primers pair at other places of a genome; the `SizeCheck` label tells the designed product from such one. Only the contig name and coordinates of the read sample change otherwise: `-m` also loosens read baiting, so the mini-assembly comes out differently.
 - Re-run with `-l 100`: the 112 bp qPCR product now exceeds the maximum length and disappears; `--min-length 200` would drop it too.
 - Remove the two `size=` words from the primer file and re-run: `report.tsv` loses its `SizeCheck` column and the HTML report shows the same four products in blue, as amplified with no size to compare with.
 - Declare a wrong size instead (`>hly702-F size=500`) and re-run: the 702 bp products are still reported, now labelled `unexpected`, and the HTML report no longer counts them as positive. Nothing is hidden; the label only tells the reader what the size means.
 - Add your own assay for a different gene to the primer FASTA — mixed files are fine as long as every ID ends in `-F`, `-R`, or `-P`.
-- Open `tutorial_results/detailed_report/<sample>/<sample>.tsv` to audit the raw BLAST hits behind every call.
+- Open `tutorial_results/detailed_report/<sample>/<sample>.tsv` to audit the BLAST hits behind every call.
