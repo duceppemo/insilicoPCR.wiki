@@ -17,10 +17,9 @@ Portable releases include:
 - OpenJDK 25 (LTS) runtime
 - JavaFX 27.0.1 runtime
 - BBMap
-- NCBI BLAST+
 - platform launchers
 
-No separate Java, JavaFX, BBMap, or BLAST+ installation is required.
+No separate Java, JavaFX or BBMap installation is required.
 
 ## Starting the graphical application
 
@@ -69,7 +68,7 @@ The primer file must be a FASTA file using the special primer nomenclature descr
 Standard PCR and qPCR/probe assays can be mixed in the same primer FASTA file (since version 0.8.0); the probe requirement is applied per assay.
 
 - Standard PCR assays use `-F` and `-R` entries and are reported on their primer pair alone.
-- qPCR/probe assays use `-F`, `-R`, and `-P` entries and are reported only when the probe also hits inside the amplicon.
+- qPCR/probe assays use `-F`, `-R`, and `-P` entries and are detected only when the probe also hits inside the amplicon (since 3.0 a product without it is still reported, with `ProbeDetected` `no`).
 
 See [Standard PCR vs qPCR](Standard-PCR-vs-qPCR) and [Amplicon Calling](Amplicon-Calling).
 
@@ -77,13 +76,14 @@ See [Standard PCR vs qPCR](Standard-PCR-vs-qPCR) and [Amplicon Calling](Amplicon
 
 A typical run creates output files such as:
 
-- `consolidated_report/report.html`: a page to read, with a sample-by-assay grid showing which samples are positive for which assay
-- `consolidated_report/report.tsv`: the same results as a table, one row per amplicon
-- `consolidated_report/report_samples.tsv`: every sample, analysed or left out, with its number of products
-- `consolidated_report/report_no_product.tsv`: each assay without a product in a sample, and why
-- `consolidated_report/report_fastq_diagnostics.tsv`, for FASTQ input
-- detailed per-sample results under `detailed_report/`
-- `QAlog.txt`, the quality/runtime log
+- `report.html`: a page to read, with a sample-by-assay grid showing which samples are positive for which assay
+- `report.tsv`: the same results as a table, one row per amplicon
+- `samples.tsv`: every sample, analysed or left out, with its number of products and how many of them are detected
+- `no_product.tsv`: each assay without a product in a sample, and why
+- `fastq_diagnostics.tsv`, for FASTQ input
+- `results.json`: the tables above as one document, for a program to read, with the call of each sample for each assay; `run.json`: the manifest of the run (settings, tools, input files, the files written with their checksums)
+- each sample's accepted primer and probe sites under `sites/`
+- `log.txt`, the quality/runtime log
 
 Every product a PCR would amplify is reported, whatever its size. To have the reports say whether a product
 has the size the assay is designed to give, [declare it in the primer file](Primer-FASTA-Format#declaring-product-sizes-optional). See [Reports](Reports).
